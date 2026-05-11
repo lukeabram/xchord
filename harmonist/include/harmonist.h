@@ -1,8 +1,26 @@
+#include <driver.h>
+#include <etl/vector.h>
+#include <stm32h7xx_hal.h>
+#include <uart_driver.h>
 
 class Harmonist {
 public:
-    Harmonist();
-    ~Harmonist();
-    void run();
+  static Harmonist &instance() {
+    static Harmonist instance;
+    return instance;
+  }
+  void init();
+  void process();
 
+  UARTDriver uart3_;
+
+private:
+  etl::vector<I_Driver *, 1> drivers_{};
+
+  Harmonist() = default;
+  Harmonist(const Harmonist &) = delete;
+  Harmonist &operator=(const Harmonist &) = delete;
+  Harmonist(Harmonist &&) = delete;
+  Harmonist &operator=(Harmonist &&) = delete;
+  void run();
 };

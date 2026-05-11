@@ -5,3 +5,10 @@ add_library(harmonist
 target_include_directories(harmonist PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+target_link_libraries(harmonist PRIVATE
+    driver-interface
+    uart-driver
+    stm32cubemx
+    etl
+)

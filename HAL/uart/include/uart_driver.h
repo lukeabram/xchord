@@ -1,19 +1,19 @@
 #pragma once
 
+#include <driver.h>
 #include <etl/span.h>
-#include <stdint.h>
 #include <stm32h7xx_hal.h>
 
-static uint8_t rxByte;
+#include <ring_buffer.h>
 
-class UARTDriver {
+class UARTDriver : public I_Driver {
 public:
-  explicit UARTDriver(UART_HandleTypeDef *huart);
-
-  void init();
-
-  bool read(uint8_t &b);
-  void write(const etl::span<uint8_t> &b);
-
+  UARTDriver() = default;
+  void init(UART_HandleTypeDef *huart);
+  void process() override;
+  void rx();
+  // void tx(etl::span<const uint8_t> b);
 private:
+  UART_HandleTypeDef *huart_;
+  RingBuffer buf_;
 };

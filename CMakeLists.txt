@@ -65,6 +65,10 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 
+add_library(etl INTERFACE)
+target_include_directories(etl INTERFACE ${CMAKE_SOURCE_DIR}/ThirdParty/etl/include)
+
+
 add_subdirectory(harmonist)
 add_subdirectory(HAL)
 # Add linked libraries
