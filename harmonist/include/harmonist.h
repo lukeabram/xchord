@@ -1,3 +1,4 @@
+#include <dma.h>
 #include <driver.h>
 #include <etl/vector.h>
 #include <stm32h7xx_hal.h>
@@ -13,6 +14,7 @@ public:
   void process();
 
   UARTDriver uart3_;
+  DMADriver dma_driver_;
 
 private:
   etl::vector<I_Driver *, 1> drivers_{};

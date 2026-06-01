@@ -9,6 +9,7 @@ target_include_directories(harmonist PUBLIC
 target_link_libraries(harmonist PRIVATE
     driver-interface
     uart-driver
+    dma-driver
     stm32cubemx
     etl
 )
