@@ -5,8 +5,17 @@
 
 namespace DSP {
 constexpr uint32_t kSampleRateHz = 48000;
-constexpr uint16_t kFftSize = 1024;
+constexpr uint16_t kFftSize = 2048;
 constexpr float kPi = 3.14159265358979323846f;
+
+constexpr int32_t decode_signed_24bit_sample(uint32_t sample) {
+  sample &= 0x00FFFFFFu;
+  if ((sample & 0x00800000u) != 0U) {
+    return static_cast<int32_t>(sample | 0xFF000000u);
+  }
+
+  return static_cast<int32_t>(sample);
+}
 
 constexpr void bit_reverse(etl::span<float> real, etl::span<float> imag) {
   if (imag.size() != kFftSize) {
@@ -67,28 +76,29 @@ constexpr void fft(etl::span<float> real, etl::span<float> imag) {
   }
 }
 
-inline uint32_t strongest_frequency_hz(etl::span<uint16_t> dma_buffer) {
+inline uint32_t strongest_frequency_hz(etl::span<uint32_t> dma_buffer) {
   etl::array<float, kFftSize> real;
   etl::array<float, kFftSize> imag;
   int64_t dc_sum = 0;
 
   for (uint32_t i = 0; i < kFftSize; i++) {
-    dc_sum += dma_buffer[(i * 2)];
+    dc_sum += decode_signed_24bit_sample(dma_buffer[(i * 2)]);
   }
 
   const float dc_offset =
       static_cast<float>(dc_sum) / static_cast<float>(kFftSize);
   for (uint32_t i = 0; i < kFftSize; i++) {
-    const float sample = static_cast<float>(dma_buffer[(i * 2)]);
+    const float sample =
+        static_cast<float>(decode_signed_24bit_sample(dma_buffer[(i * 2)]));
     real[i] = sample - dc_offset;
     imag[i] = 0.0f;
   }
 
   fft(real, imag);
 
-  uint16_t max_bin = 1;
+  uint32_t max_bin = 1;
   float max_magnitude = 0.0f;
-  for (uint16_t bin = 1; bin < (kFftSize / 2); bin++) {
+  for (uint32_t bin = 1; bin < (kFftSize / 2); bin++) {
     const float magnitude = (real[bin] * real[bin]) + (imag[bin] * imag[bin]);
     if (magnitude > max_magnitude) {
       max_magnitude = magnitude;

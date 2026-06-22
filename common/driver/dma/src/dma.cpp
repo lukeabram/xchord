@@ -6,7 +6,7 @@
 
 extern I2S_HandleTypeDef hi2s1;
 
-alignas(32) uint16_t dma_buffer[kDmaBufferLength]
+alignas(32) uint32_t dma_buffer[kDmaBufferLength]
     __attribute__((section(".dma_buffer")));
 
 DMA_Stream_TypeDef *rx_dma_stream() {
@@ -15,7 +15,8 @@ DMA_Stream_TypeDef *rx_dma_stream() {
 
 void DMADriver::init() {
   memset(dma_buffer, 0, sizeof(dma_buffer));
-  if (HAL_I2S_Receive_DMA(&hi2s1, dma_buffer, kDmaBufferLength) != HAL_OK) {
+  if (HAL_I2S_Receive_DMA(&hi2s1, (uint16_t *)dma_buffer, kDmaBufferLength) !=
+      HAL_OK) {
     printf("I2S DMA start failed: state=%lu error=0x%08lX\r\n",
            static_cast<unsigned long>(hi2s1.State),
            static_cast<unsigned long>(hi2s1.ErrorCode));
@@ -33,4 +34,4 @@ void DMADriver::init() {
 
 void DMADriver::process() {}
 
-etl::span<uint16_t> get_buf() { return {dma_buffer, 1024}; }
+etl::span<uint32_t> get_buf() { return {dma_buffer, 1024}; }
