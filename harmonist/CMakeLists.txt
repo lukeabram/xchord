@@ -8,6 +8,8 @@ target_include_directories(harmonist PUBLIC
 
 target_link_libraries(harmonist PRIVATE
     driver-interface
+    subsystem-interface
+    subsystem-microphone
     uart-driver
     dma-driver
     stm32cubemx

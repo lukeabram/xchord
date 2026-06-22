@@ -648,9 +648,6 @@ static void COM1_MspInit(UART_HandleTypeDef *huart)
   gpio_init_structure.Mode = GPIO_MODE_AF_PP;
   gpio_init_structure.Alternate = COM1_RX_AF;
   HAL_GPIO_Init(COM1_RX_GPIO_PORT, &gpio_init_structure);
-
-  /* Enable USART3 interrupt */
-  HAL_NVIC_EnableIRQ(USART3_IRQn);
 }
 
 /**

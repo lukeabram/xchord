@@ -1,6 +1,7 @@
 #pragma once
 
 #include <driver.h>
+#include <etl/array.h>
 #include <etl/span.h>
 #include <stm32h7xx_hal.h>
 

@@ -8,7 +8,7 @@ public:
     buffer_[tail_] = byte;
     tail_++;
   }
-
+  uint8_t size() const { return tail_; }
   etl::span<uint8_t> value() { return {buffer_.data(), tail_}; }
 
   void reset() { tail_ = 0; }

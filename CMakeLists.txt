@@ -24,17 +24,12 @@ set(CMAKE_PROJECT_NAME xchord)
 # Enable compile command to ease indexing with e.g. clangd
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 
-add_custom_target(link_compile_commands ALL
-    COMMAND ${CMAKE_COMMAND} -E create_symlink
-    ${CMAKE_BINARY_DIR}/compile_commands.json
-    ${CMAKE_SOURCE_DIR}/compile_commands.json
-)
 # Core project settings
 project(${CMAKE_PROJECT_NAME})
 message("Build type: " ${CMAKE_BUILD_TYPE})
 
-# Enable CMake support for ASM and C/CXX languages
-enable_language(C CXX ASM)
+# Enable CMake support for ASM and C languages
+enable_language(C ASM)
 
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME})
@@ -65,15 +60,15 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 
-add_library(etl INTERFACE)
-target_include_directories(etl INTERFACE ${CMAKE_SOURCE_DIR}/ThirdParty/etl/include)
-
-
+add_subdirectory(common)
 add_subdirectory(harmonist)
-add_subdirectory(HAL)
+add_subdirectory(subsystem)
+add_subdirectory(ThirdParty/etl)
+
 # Add linked libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}
     stm32cubemx
     harmonist
+
     # Add user defined libraries
 )
