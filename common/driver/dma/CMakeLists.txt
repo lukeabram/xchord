@@ -7,4 +7,4 @@ target_include_directories(dma-driver PUBLIC
 )
 
 target_link_libraries(dma-driver PUBLIC stm32cubemx etl driver-interface
-utilities)
+)

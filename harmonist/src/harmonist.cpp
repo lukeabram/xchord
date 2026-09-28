@@ -5,7 +5,14 @@ extern "C" {
 #include "stm32h7xx_nucleo.h"
 }
 
-volatile uint8_t command_state __attribute__((section(".data"))) = 0;
+void perf_timer_init() {
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CYCCNT = 0;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
+volatile Command command_state __attribute__((section(".data"))) =
+    Command::NONE;
 extern UART_HandleTypeDef hcom_uart[COMn];
 // Setup the UART for CLI
 extern "C" void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
@@ -25,12 +32,14 @@ void Harmonist::process() {
 void Harmonist::init() {
   printf("Initializing harmonist\r\n");
   printf("writer: %p\r\n", &command_state);
-  command_state = 0;
+  command_state = Command::NONE;
   uart3_.init(&hcom_uart[COM1]);
   dma_driver_.init();
   drivers_.emplace_back(&uart3_);
   drivers_.emplace_back(&dma_driver_);
+  microphone_.init();
   subsystems_.emplace_back(&microphone_);
+  perf_timer_init();
 }
 
 extern "C" int _write(int file, char *ptr, int len) {

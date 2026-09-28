@@ -64,6 +64,7 @@ add_subdirectory(common)
 add_subdirectory(harmonist)
 add_subdirectory(subsystem)
 add_subdirectory(ThirdParty/etl)
+add_subdirectory(ThirdParty/CMSIS-DSP)
 
 # Add linked libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}

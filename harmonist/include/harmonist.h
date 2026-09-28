@@ -1,3 +1,4 @@
+#include "command.h"
 #include <dma.h>
 #include <driver.h>
 #include <etl/vector.h>

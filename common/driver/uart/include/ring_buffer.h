@@ -8,6 +8,13 @@ public:
     buffer_[tail_] = byte;
     tail_++;
   }
+
+  void pop() {
+    if (tail_ > 0) {
+      tail_--;
+    }
+  }
+
   uint8_t size() const { return tail_; }
   etl::span<uint8_t> value() { return {buffer_.data(), tail_}; }
 

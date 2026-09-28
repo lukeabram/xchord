@@ -648,9 +648,6 @@ static void COM1_MspInit(UART_HandleTypeDef *huart)
   gpio_init_structure.Mode = GPIO_MODE_AF_PP;
   gpio_init_structure.Alternate = COM1_RX_AF;
   HAL_GPIO_Init(COM1_RX_GPIO_PORT, &gpio_init_structure);
-
-  HAL_NVIC_SetPriority(USART3_IRQn, 5, 0);
-  HAL_NVIC_EnableIRQ(USART3_IRQn);
 }
 
 /**
@@ -674,8 +671,6 @@ static void COM1_MspDeInit(UART_HandleTypeDef *huart)
 
   /* Disable USART clock */
   COM1_CLK_DISABLE();
-
-  HAL_NVIC_DisableIRQ(USART3_IRQn);
 }
 #endif /* USE_BSP_COM_FEATURE */
 /**

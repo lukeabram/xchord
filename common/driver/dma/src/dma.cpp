@@ -2,9 +2,10 @@
 #include <cstdio>
 #include <dma.h>
 #include <string.h>
-#include <utilities/dsp.h>
 
 extern I2S_HandleTypeDef hi2s1;
+volatile uint32_t *block = nullptr;
+volatile bool block_ready = false;
 
 alignas(32) uint32_t dma_buffer[kDmaBufferLength]
     __attribute__((section(".dma_buffer")));
@@ -35,3 +36,22 @@ void DMADriver::init() {
 void DMADriver::process() {}
 
 etl::span<uint32_t> get_buf() { return {dma_buffer, 1024}; }
+
+void HAL_I2S_RxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s->Instance == SPI1) {
+    block = dma_buffer;
+    block_ready = true;
+    //    auto *dma = rx_dma_stream();
+    //    printf("HALF NDTR=%lu BUF=%08lX %08lX %08lX\r\n", (unsigned
+    //    long)dma->NDTR,
+    //           (unsigned long)dma_buffer[0], (unsigned long)dma_buffer[1],
+    //           (unsigned long)dma_buffer[2]);
+  }
+}
+
+void HAL_I2S_RxCpltCallback(I2S_HandleTypeDef *hi2s) {
+  if (hi2s->Instance == SPI1) {
+    block = &dma_buffer[kDmaBufferLength / 2];
+    block_ready = true;
+  }
+}
