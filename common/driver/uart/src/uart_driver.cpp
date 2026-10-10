@@ -1,55 +1,78 @@
-#include <dma.h>
-#include <string>
+#include <cstring>
 #include <uart_driver.h>
 
-std::string FREQ_CMD = "freq";
-std::string STEP_CMD = "step";
-
 static uint8_t rx_byte;
-static volatile bool ready;
-
-extern volatile Command command_state;
 
 void UARTDriver::rx() {
-  buf_.push(rx_byte);
-  ready = true;
+  uint8_t byte = rx_byte;
+  const uint8_t *echo = &byte;
+  uint16_t echo_length = 1;
+
+  // Terminals commonly send CRLF for Enter. Echo one newline and ignore the
+  // LF half so the terminal does not advance twice.
+  if (byte == '\n' && previous_was_cr_) {
+    previous_was_cr_ = false;
+    echo_length = 0;
+  } else if (byte == '\r' || byte == '\n') {
+    static const uint8_t newline[] = {'\r', '\n'};
+    echo = newline;
+    echo_length = sizeof(newline);
+    previous_was_cr_ = byte == '\r';
+  } else {
+    previous_was_cr_ = false;
+  }
+
+  if (!line_ready_) {
+    if (byte == '\r' || byte == '\n') {
+      if (buf_.size() < sizeof(completed_line_)) {
+        const auto value = buf_.value();
+        memcpy(completed_line_, value.data(), value.size());
+        completed_line_[value.size()] = '\0';
+        line_ready_ = true;
+      }
+      buf_.reset();
+    } else if (byte == 0x08 || byte == 0x7f) {
+      if (buf_.pop()) {
+        static const uint8_t erase[] = {'\b', ' ', '\b'};
+        echo = erase;
+        echo_length = sizeof(erase);
+      } else {
+        echo_length = 0;
+      }
+    } else if (buf_.size() < sizeof(completed_line_) - 1) {
+      buf_.push(byte);
+    }
+  }
+  if (echo_length > 0) {
+    HAL_UART_Transmit(huart_, const_cast<uint8_t *>(echo), echo_length,
+                      HAL_MAX_DELAY);
+  }
   HAL_UART_Receive_IT(huart_, &rx_byte, 1);
 }
 
 void UARTDriver::process() {
-  if (ready) {
-    uint8_t received = rx_byte;
-    ready = false;
-    HAL_UART_Transmit(huart_, &received, 1, HAL_MAX_DELAY);
-    if (received == 0x0D) {
-      HAL_UART_Transmit(huart_, (uint8_t *)"\n", 1, HAL_MAX_DELAY);
-      command_state = parse_cli(buf_);
-      buf_.reset();
-    }
-    else if (received == 0x8) {
-      HAL_UART_Transmit(huart_, (uint8_t *)"\b", 1, HAL_MAX_DELAY);
-      buf_.pop();
-    }
-  }
+  // UART transport has no foreground work; received lines are consumed by CLI.
 }
 
-Command UARTDriver::parse_cli(RingBuffer &buf) {
-  if (memcmp(buf.value().data(), FREQ_CMD.data(), FREQ_CMD.size()) == 0) {
-    return Command::FREQUENCY;
-  } else if (memcmp(buf.value().data(), STEP_CMD.data(), STEP_CMD.size()) ==
-             0) {
-    return Command::STEP;
-  } else {
-    HAL_UART_Transmit(huart_, (uint8_t *)"unknown command: \"", 18,
-                      HAL_MAX_DELAY);
-    HAL_UART_Transmit(huart_, buf.value().data(), buf.value().size() - 1,
-                      HAL_MAX_DELAY);
-    HAL_UART_Transmit(huart_, (uint8_t *)"\"\r\n", 3, HAL_MAX_DELAY);
-    return Command::NONE;
-  }
+bool UARTDriver::read_line(char *destination, size_t capacity) {
+  if (!line_ready_ || capacity == 0) return false;
+  const size_t length = strlen(completed_line_);
+  const size_t copied = length < capacity - 1 ? length : capacity - 1;
+  memcpy(destination, completed_line_, copied);
+  destination[copied] = '\0';
+  line_ready_ = false;
+  return true;
+}
+
+void UARTDriver::write(const char *data, size_t length) {
+  HAL_UART_Transmit(huart_, reinterpret_cast<uint8_t *>(const_cast<char *>(data)),
+                    length, HAL_MAX_DELAY);
 }
 
 void UARTDriver::init(UART_HandleTypeDef *huart) {
   huart_ = huart;
+  buf_.reset();
+  line_ready_ = false;
+  previous_was_cr_ = false;
   HAL_UART_Receive_IT(huart_, &rx_byte, 1);
 }

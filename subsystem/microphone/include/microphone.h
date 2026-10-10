@@ -3,10 +3,15 @@
 #include <dma.h>
 #include <stepper.h>
 #include <subsystem.h>
+#include <utility>
 
-constexpr size_t kFftLength = 1024;
+constexpr size_t kFftLength = 2048;
 
-extern volatile Command command_state;
+// Updated after every completed RX half-buffer FFT and read by the CLI.
+extern volatile size_t latest_fft_bin;
+extern volatile float32_t latest_fft_frequency_hz;
+extern volatile bool latest_fft_result_ready;
+
 class Microphone : public I_Subsystem {
 
 public:
@@ -16,6 +21,7 @@ public:
 
 private:
   size_t find_max_bucket();
+  std::pair<size_t, float32_t> interpolate();
   float32_t fft_output_[kFftLength];
   float32_t fft_input_[kFftLength];
   Stepper stepper_driver_;

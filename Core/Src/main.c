@@ -106,7 +106,7 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
 
-  /* Initialize serial before I2S so later startup failures are visible. */
+  /* Initialize serial early so later startup failures are visible. */
   BspCOMInit.BaudRate   = 115200;
   BspCOMInit.WordLength = COM_WORDLENGTH_8B;
   BspCOMInit.StopBits   = COM_STOPBITS_1;
@@ -118,7 +118,7 @@ int main(void)
   }
   HAL_NVIC_SetPriority(USART3_IRQn, 5, 0);
   HAL_NVIC_EnableIRQ(USART3_IRQn);
-  printf("UART ready\r\n");
+  printf("UART ready at 115200 baud\r\n");
 
   MX_DMA_Init();
   MX_I2S1_Init();
@@ -271,30 +271,19 @@ static void MX_GPIO_Init(void)
 
   /* GPIO Ports Clock Enable */
   __HAL_RCC_GPIOC_CLK_ENABLE();
+  __HAL_RCC_GPIOF_CLK_ENABLE();
   __HAL_RCC_GPIOH_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
-  __HAL_RCC_GPIOE_CLK_ENABLE();
-  __HAL_RCC_GPIOG_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOE, Stepper_4_Pin|Stepper_2_Pin|Stepper_3_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOF, Dir_Pin|Step_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(Stepper_1_GPIO_Port, Stepper_1_Pin, GPIO_PIN_RESET);
-
-  /*Configure GPIO pins : Stepper_4_Pin Stepper_2_Pin Stepper_3_Pin */
-  GPIO_InitStruct.Pin = Stepper_4_Pin|Stepper_2_Pin|Stepper_3_Pin;
+  /*Configure GPIO pins : Dir_Pin Step_Pin */
+  GPIO_InitStruct.Pin = Dir_Pin|Step_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
-
-  /*Configure GPIO pin : Stepper_1_Pin */
-  GPIO_InitStruct.Pin = Stepper_1_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  HAL_GPIO_Init(Stepper_1_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
@@ -330,6 +319,8 @@ void MPU_Config(void)
 
   HAL_MPU_ConfigRegion(&MPU_InitStruct);
   /* Enables the MPU */
+  /* Keep the privileged default memory map enabled for code, stack, and
+   * peripherals outside the explicitly configured SRAM region. */
   HAL_MPU_Enable(MPU_PRIVILEGED_DEFAULT);
 
 }

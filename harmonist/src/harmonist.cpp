@@ -13,8 +13,9 @@ void perf_timer_init() {
 
 volatile Command command_state __attribute__((section(".data"))) =
     Command::NONE;
+volatile uint16_t steps = 0;
 extern UART_HandleTypeDef hcom_uart[COMn];
-// Setup the UART for CLI
+// Route UART receive interrupts to the transport driver.
 extern "C" void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
   if (huart->Instance == USART3) {
     Harmonist::instance().uart3_.rx();
@@ -29,6 +30,7 @@ void Harmonist::process() {
     subsystem->process();
   }
 }
+
 void Harmonist::init() {
   printf("Initializing harmonist\r\n");
   printf("writer: %p\r\n", &command_state);
@@ -37,7 +39,9 @@ void Harmonist::init() {
   dma_driver_.init();
   drivers_.emplace_back(&uart3_);
   drivers_.emplace_back(&dma_driver_);
+  cli_.init();
   microphone_.init();
+  subsystems_.emplace_back(&cli_);
   subsystems_.emplace_back(&microphone_);
   perf_timer_init();
 }

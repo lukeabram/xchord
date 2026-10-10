@@ -3,6 +3,7 @@
 #include <driver.h>
 #include <etl/vector.h>
 #include <microphone.h>
+#include <cli.h>
 #include <stm32h7xx_hal.h>
 #include <uart_driver.h>
 
@@ -16,12 +17,13 @@ public:
   void process();
 
   UARTDriver uart3_;
+  CLI cli_{&uart3_};
   DMADriver dma_driver_;
   Microphone microphone_;
 
 private:
   etl::vector<I_Driver *, 2> drivers_{};
-  etl::vector<I_Subsystem *, 1> subsystems_{};
+  etl::vector<I_Subsystem *, 2> subsystems_{};
   Harmonist() = default;
   Harmonist(const Harmonist &) = delete;
   Harmonist &operator=(const Harmonist &) = delete;

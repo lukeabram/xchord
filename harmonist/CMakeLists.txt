@@ -11,6 +11,7 @@ target_link_libraries(harmonist PRIVATE
     subsystem-interface
     subsystem-microphone
     uart-driver
+    subsystem-cli
     dma-driver
     stm32cubemx
     etl

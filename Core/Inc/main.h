@@ -60,14 +60,10 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define Stepper_4_Pin GPIO_PIN_11
-#define Stepper_4_GPIO_Port GPIOE
-#define Stepper_2_Pin GPIO_PIN_13
-#define Stepper_2_GPIO_Port GPIOE
-#define Stepper_3_Pin GPIO_PIN_14
-#define Stepper_3_GPIO_Port GPIOE
-#define Stepper_1_Pin GPIO_PIN_14
-#define Stepper_1_GPIO_Port GPIOG
+#define Dir_Pin GPIO_PIN_8
+#define Dir_GPIO_Port GPIOF
+#define Step_Pin GPIO_PIN_9
+#define Step_GPIO_Port GPIOF
 
 /* USER CODE BEGIN Private defines */
 

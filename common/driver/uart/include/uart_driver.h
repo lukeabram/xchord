@@ -1,6 +1,5 @@
 #pragma once
 
-#include <command.h>
 #include <driver.h>
 #include <etl/array.h>
 #include <etl/span.h>
@@ -14,9 +13,12 @@ public:
   void init(UART_HandleTypeDef *huart);
   void process() override;
   void rx();
-  // void tx(etl::span<const uint8_t> b);
+  bool read_line(char *destination, size_t capacity);
+  void write(const char *data, size_t length);
 private:
-  Command parse_cli(RingBuffer &buf);
   UART_HandleTypeDef *huart_;
   RingBuffer buf_;
+  char completed_line_[256]{};
+  volatile bool line_ready_ = false;
+  bool previous_was_cr_ = false;
 };

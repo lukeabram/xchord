@@ -1,6 +1,15 @@
 #include "command.h"
+#include <cmath>
 #include <cstdint>
 #include <microphone.h>
+
+namespace {
+constexpr float32_t kPi = 3.14159265358979323846f;
+}
+
+volatile size_t latest_fft_bin = 0;
+volatile float32_t latest_fft_frequency_hz = 0.0f;
+volatile bool latest_fft_result_ready = false;
 
 void Microphone::init() {
   arm_rfft_fast_init_f32(&fft, kFftLength);
@@ -23,30 +32,69 @@ size_t Microphone::find_max_bucket() {
   return k;
 }
 
-void Microphone::process() {
+std::pair<size_t, float32_t> Microphone::interpolate() {
+  const size_t max_bucket = find_max_bucket();
+  if (max_bucket == 0 || max_bucket >= kFftLength / 2 - 1) {
+    return {max_bucket,
+            static_cast<float32_t>(max_bucket) * (48000.0f / kFftLength)};
+  }
 
-  stepper_driver_.step(dir_);
-  HAL_Delay(2);
-  if (command_state == Command::FREQUENCY && block_ready) {
+  float32_t weighted_bin_sum = 0.0f;
+  float32_t power_sum = 0.0f;
+  for (size_t bin = max_bucket - 1; bin <= max_bucket + 1; ++bin) {
+    const float32_t real = fft_output_[2 * bin];
+    const float32_t imag = fft_output_[2 * bin + 1];
+    const float32_t power = real * real + imag * imag;
+    weighted_bin_sum += static_cast<float32_t>(bin) * power;
+    power_sum += power;
+  }
+
+  const float32_t estimated_bin = power_sum > 0.0f
+                                      ? weighted_bin_sum / power_sum
+                                      : static_cast<float32_t>(max_bucket);
+  return {max_bucket, estimated_bin * (48000.0f / kFftLength)};
+}
+
+void Microphone::process() {
+  if (command_state == Command::STEP_LEFT) {
+    dir_ = Direction::LEFT;
+    command_state = Command::NONE;
+  } else if (command_state == Command::STEP_RIGHT) {
+    dir_ = Direction::RIGHT;
+    command_state = Command::NONE;
+  } else if (command_state == Command::STEP) {
+    // A zero count should never cause a step; clear a stale command.
+    while (steps > 0) {
+      stepper_driver_.step(dir_);
+      --steps;
+    }
+    command_state = Command::NONE;
+  }
+
+  if (block_ready) {
     volatile uint32_t *capture_block = block;
+    // One FFT block contains 2048 32-bit channel slots at 2 slots per frame.
+    // Invalidate the full 4096-word region consumed by this FFT.
+    SCB_InvalidateDCache_by_Addr((uint32_t *)capture_block,
+                                 kFftLength * 2 * sizeof(uint32_t));
     block_ready = false;
     for (size_t i = 0; i < kFftLength; ++i) {
-      int32_t left = static_cast<int32_t>(capture_block[2 * i]) >> 8;
-      int32_t right = static_cast<int32_t>(capture_block[2 * i + 1]) >> 8;
-      fft_input_[i] =
-          (static_cast<float32_t>(left) + static_cast<float32_t>(right)) /
-          16777216.0f;
+      // I2S still transfers left and right slots for a mono source. Use the
+      // left slot only; averaging slots can attenuate/cancel the mic signal.
+      const int32_t sample_word = static_cast<int32_t>(capture_block[2 * i]);
+      const float32_t sample =
+          static_cast<float32_t>(sample_word >> 8) / 16777216.0f;
+      // Reduce spectral leakage so the peak and its neighboring bins describe
+      // the tone's main lobe instead of the hard edges of the capture block.
+      const float32_t window =
+          0.5f - 0.5f * cosf((2.0f * kPi * i) / (kFftLength - 1));
+      fft_input_[i] = sample * window;
     }
-    uint32_t start = DWT->CYCCNT;
     arm_rfft_fast_f32(&fft, fft_input_, fft_output_, 0);
-    uint32_t end = DWT->CYCCNT;
-    uint32_t time = end - start;
 
-    size_t k = find_max_bucket();
-    command_state = Command::NONE;
-    printf("FFT peak: %lu Hz (bin %lu), in %lu cycles\r\n",
-           static_cast<unsigned long>(k * 48000 / kFftLength),
-           static_cast<unsigned long>(k), static_cast<unsigned long>(time));
-    dir_ = dir_ == Direction::LEFT ? Direction::RIGHT : Direction::LEFT;
+    const std::pair<size_t, float32_t> frequency = interpolate();
+    latest_fft_bin = frequency.first;
+    latest_fft_frequency_hz = frequency.second;
+    latest_fft_result_ready = true;
   }
 }
