@@ -1,4 +1,3 @@
-#include "command.h"
 #include <cmath>
 #include <cstdint>
 #include <microphone.h>
@@ -13,7 +12,6 @@ volatile bool latest_fft_result_ready = false;
 
 void Microphone::init() {
   arm_rfft_fast_init_f32(&fft, kFftLength);
-  stepper_driver_.init();
   printf("Microphone Subsystem Initialized\r\n");
 }
 
@@ -56,21 +54,6 @@ std::pair<size_t, float32_t> Microphone::interpolate() {
 }
 
 void Microphone::process() {
-  if (command_state == Command::STEP_LEFT) {
-    dir_ = Direction::LEFT;
-    command_state = Command::NONE;
-  } else if (command_state == Command::STEP_RIGHT) {
-    dir_ = Direction::RIGHT;
-    command_state = Command::NONE;
-  } else if (command_state == Command::STEP) {
-    // A zero count should never cause a step; clear a stale command.
-    while (steps > 0) {
-      stepper_driver_.step(dir_);
-      --steps;
-    }
-    command_state = Command::NONE;
-  }
-
   if (block_ready) {
     volatile uint32_t *capture_block = block;
     // One FFT block contains 2048 32-bit channel slots at 2 slots per frame.

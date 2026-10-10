@@ -41,8 +41,10 @@ void Harmonist::init() {
   drivers_.emplace_back(&dma_driver_);
   cli_.init();
   microphone_.init();
+  motor_.init();
   subsystems_.emplace_back(&cli_);
   subsystems_.emplace_back(&microphone_);
+  subsystems_.emplace_back(&motor_);
   perf_timer_init();
 }
 

@@ -1,7 +1,6 @@
 #pragma once
 #include "arm_math.h"
 #include <dma.h>
-#include <stepper.h>
 #include <subsystem.h>
 #include <utility>
 
@@ -24,9 +23,5 @@ private:
   std::pair<size_t, float32_t> interpolate();
   float32_t fft_output_[kFftLength];
   float32_t fft_input_[kFftLength];
-  Stepper stepper_driver_;
-  uint32_t peak_frequency_hz_;
-  uint32_t old_peak_hz_;
   arm_rfft_fast_instance_f32 fft;
-  Direction dir_ = Direction::LEFT;
 };

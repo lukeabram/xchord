@@ -29,6 +29,9 @@ void CLI::execute(const char *line) {
       uart_->write("FFT result not ready\r\n", 22);
     }
     return;
+  } else if (strcmp(line, "center") == 0) {
+    command_state = Command::CENTER;
+    return;
   } else if (strcmp(line, "left") == 0) {
     command_state = Command::STEP_LEFT;
     return;
