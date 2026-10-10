@@ -9,6 +9,22 @@
 #include <cstring>
 #include <limits>
 
+namespace {
+int32_t parse_integer(const char *text, bool &valid) {
+  while (isspace(static_cast<unsigned char>(*text))) ++text;
+
+  errno = 0;
+  char *end = nullptr;
+  const long value = strtol(text, &end, 10);
+  while (isspace(static_cast<unsigned char>(*end))) ++end;
+
+  valid = *text != '\0' && end != text && *end == '\0' && errno != ERANGE &&
+          value >= std::numeric_limits<int32_t>::min() &&
+          value <= std::numeric_limits<int32_t>::max();
+  return valid ? static_cast<int32_t>(value) : 0;
+}
+}  // namespace
+
 void CLI::process() {
   char line[256];
   if (uart_ != nullptr && uart_->read_line(line, sizeof(line))) execute(line);
@@ -32,24 +48,19 @@ void CLI::execute(const char *line) {
   } else if (strcmp(line, "center") == 0) {
     command_state = Command::CENTER;
     return;
-  } else if (strcmp(line, "left") == 0) {
-    command_state = Command::STEP_LEFT;
-    return;
-  } else if (strcmp(line, "right") == 0) {
-    command_state = Command::STEP_RIGHT;
-    return;
+  } else if (strncmp(line, "goto", 4) == 0 && isspace(static_cast<unsigned char>(line[4]))) {
+    bool valid = false;
+    const int32_t target = parse_integer(line + 4, valid);
+    if (valid) {
+      target_position = target;
+      command_state = Command::GOTO;
+      return;
+    }
   } else if (strncmp(line, "step", 4) == 0 && isspace(static_cast<unsigned char>(line[4]))) {
-    const char *number = line + 4;
-    while (isspace(static_cast<unsigned char>(*number))) ++number;
-
-    errno = 0;
-    char *end = nullptr;
-    const unsigned long count = strtoul(number, &end, 10);
-    while (isspace(static_cast<unsigned char>(*end))) ++end;
-
-    if (*number != '\0' && end != number && *end == '\0' && errno != ERANGE &&
-        count > 0 && count <= std::numeric_limits<uint16_t>::max()) {
-      steps = static_cast<uint16_t>(count);
+    bool valid = false;
+    const int32_t count = parse_integer(line + 4, valid);
+    if (valid) {
+      steps = count;
       command_state = Command::STEP;
       return;
     }

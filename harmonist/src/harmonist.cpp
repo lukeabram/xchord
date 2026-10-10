@@ -13,7 +13,8 @@ void perf_timer_init() {
 
 volatile Command command_state __attribute__((section(".data"))) =
     Command::NONE;
-volatile uint16_t steps = 0;
+volatile int32_t steps = 0;
+volatile int32_t target_position = 0;
 extern UART_HandleTypeDef hcom_uart[COMn];
 // Route UART receive interrupts to the transport driver.
 extern "C" void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {

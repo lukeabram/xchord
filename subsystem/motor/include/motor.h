@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <stepper.h>
 #include <subsystem.h>
 
@@ -13,5 +14,5 @@ private:
   void center();
   Stepper stepper_driver_;
   Direction dir_ = Direction::LEFT;
-  int position_ = 0;
+  int32_t position_ = 0;
 };
