@@ -8,6 +8,7 @@ constexpr float32_t kPi = 3.14159265358979323846f;
 
 volatile size_t latest_fft_bin = 0;
 volatile float32_t latest_fft_frequency_hz = 0.0f;
+volatile uint32_t latest_fft_cycles = 0;
 volatile bool latest_fft_result_ready = false;
 
 void Microphone::init() {
@@ -73,7 +74,9 @@ void Microphone::process() {
           0.5f - 0.5f * cosf((2.0f * kPi * i) / (kFftLength - 1));
       fft_input_[i] = sample * window;
     }
+    const uint32_t fft_start_cycles = DWT->CYCCNT;
     arm_rfft_fast_f32(&fft, fft_input_, fft_output_, 0);
+    latest_fft_cycles = DWT->CYCCNT - fft_start_cycles;
 
     const std::pair<size_t, float32_t> frequency = interpolate();
     latest_fft_bin = frequency.first;

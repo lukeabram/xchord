@@ -36,9 +36,11 @@ void CLI::execute(const char *line) {
     if (latest_fft_result_ready) {
       char message[80];
       const int written = snprintf(
-          message, sizeof(message), "FFT peak: %f Hz (bin %lu)\r\n",
+          message, sizeof(message),
+          "FFT peak: %f Hz (bin %lu, %lu cycles)\r\n",
           static_cast<double>(latest_fft_frequency_hz),
-          static_cast<unsigned long>(latest_fft_bin));
+          static_cast<unsigned long>(latest_fft_bin),
+          static_cast<unsigned long>(latest_fft_cycles));
       if (written > 0)
         uart_->write(message, static_cast<size_t>(written));
     } else {

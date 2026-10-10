@@ -7,6 +7,8 @@
 
 #include <ring_buffer.h>
 
+void uart_irq_init();
+
 class UARTDriver : public I_Driver {
 public:
   UARTDriver() = default;

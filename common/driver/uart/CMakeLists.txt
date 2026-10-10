@@ -1,5 +1,6 @@
 add_library(uart-driver
     src/uart_driver.cpp
+    src/uart_irq.cpp
 )
 
 target_include_directories(uart-driver PUBLIC

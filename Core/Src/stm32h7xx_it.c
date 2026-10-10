@@ -56,7 +56,6 @@
 
 /* External variables --------------------------------------------------------*/
 extern DMA_HandleTypeDef hdma_spi1_rx;
-extern UART_HandleTypeDef hcom_uart[COMn];
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
@@ -211,14 +210,6 @@ void DMA1_Stream0_IRQHandler(void)
   /* USER CODE BEGIN DMA1_Stream0_IRQn 1 */
 
   /* USER CODE END DMA1_Stream0_IRQn 1 */
-}
-
-/**
-  * @brief This function handles USART3 global interrupt.
-  */
-void USART3_IRQHandler(void)
-{
-  HAL_UART_IRQHandler(&hcom_uart[COM1]);
 }
 
 /**

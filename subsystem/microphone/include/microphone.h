@@ -9,6 +9,7 @@ constexpr size_t kFftLength = 2048;
 // Updated after every completed RX half-buffer FFT and read by the CLI.
 extern volatile size_t latest_fft_bin;
 extern volatile float32_t latest_fft_frequency_hz;
+extern volatile uint32_t latest_fft_cycles;
 extern volatile bool latest_fft_result_ready;
 
 class Microphone : public I_Subsystem {

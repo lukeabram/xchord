@@ -36,6 +36,7 @@ void Harmonist::init() {
   printf("Initializing harmonist\r\n");
   printf("writer: %p\r\n", &command_state);
   command_state = Command::NONE;
+  uart_irq_init();
   uart3_.init(&hcom_uart[COM1]);
   dma_driver_.init();
   drivers_.emplace_back(&uart3_);

@@ -13,6 +13,6 @@ void Stepper::step(Direction dir) {
   HAL_GPIO_WritePin(Dir_GPIO_Port, Dir_Pin,
                     dir == Direction::LEFT ? GPIO_PIN_RESET : GPIO_PIN_SET);
   HAL_GPIO_WritePin(Step_GPIO_Port, Step_Pin, GPIO_PIN_SET);
-  HAL_Delay(3);
+  HAL_Delay(5);
   HAL_GPIO_WritePin(Step_GPIO_Port, Step_Pin, GPIO_PIN_RESET);
 }
