@@ -1,13 +1,13 @@
-
-#include <etl/array.h>
-#include <etl/span.h>
 #include <cstddef>
 #include <cstdint>
+#include <etl/array.h>
+#include <etl/span.h>
 
-class RingBuffer {
+class CharStack {
 public:
   void push(uint8_t byte) {
-    if (tail_ < buffer_.size()) buffer_[tail_++] = byte;
+    if (tail_ < buffer_.size())
+      buffer_[tail_++] = byte;
   }
 
   bool pop() {

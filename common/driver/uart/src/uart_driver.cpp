@@ -55,7 +55,8 @@ void UARTDriver::process() {
 }
 
 bool UARTDriver::read_line(char *destination, size_t capacity) {
-  if (!line_ready_ || capacity == 0) return false;
+  if (!line_ready_ || capacity == 0)
+    return false;
   const size_t length = strlen(completed_line_);
   const size_t copied = length < capacity - 1 ? length : capacity - 1;
   memcpy(destination, completed_line_, copied);
@@ -65,7 +66,8 @@ bool UARTDriver::read_line(char *destination, size_t capacity) {
 }
 
 void UARTDriver::write(const char *data, size_t length) {
-  HAL_UART_Transmit(huart_, reinterpret_cast<uint8_t *>(const_cast<char *>(data)),
+  HAL_UART_Transmit(huart_,
+                    reinterpret_cast<uint8_t *>(const_cast<char *>(data)),
                     length, HAL_MAX_DELAY);
 }
 
