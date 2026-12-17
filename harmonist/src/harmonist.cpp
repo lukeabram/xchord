@@ -1,4 +1,8 @@
+// The harmonist acts as a master conductor that is orchestrating at a super
+// granular level.
+
 #include <app.h>
+#include <cli_commands.h>
 #include <harmonist.h>
 
 extern "C" {
@@ -11,16 +15,43 @@ void perf_timer_init() {
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
-volatile Command command_state __attribute__((section(".data"))) =
-    Command::NONE;
-volatile int32_t steps = 0;
-volatile int32_t target_position = 0;
 extern UART_HandleTypeDef hcom_uart[COMn];
-// Route UART receive interrupts to the transport driver.
+extern UART_HandleTypeDef huart4;
+extern ADC_HandleTypeDef hadc1;
+extern TIM_HandleTypeDef htim6;
+
+// ADC1 DMA half/full transfer: one half of the piezo capture buffer is ready.
+extern "C" void HAL_ADC_ConvHalfCpltCallback(ADC_HandleTypeDef *hadc) {
+  if (hadc->Instance == ADC1)
+    Harmonist::instance().adc_driver_.on_half_complete();
+}
+
+extern "C" void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc) {
+  if (hadc->Instance == ADC1)
+    Harmonist::instance().adc_driver_.on_complete();
+}
+
+// Route UART interrupts to the driver that owns each UART: USART3 is the
+// console, UART4 the TMC2209 bus.
 extern "C" void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
-  if (huart->Instance == USART3) {
-    Harmonist::instance().uart3_.rx();
-  }
+  if (huart->Instance == USART3)
+    Harmonist::instance().uart3_.on_rx_complete();
+  else if (huart->Instance == UART4)
+    Harmonist::instance().tmc_.on_rx_complete();
+}
+
+extern "C" void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
+  if (huart->Instance == USART3)
+    Harmonist::instance().uart3_.on_tx_complete();
+  else if (huart->Instance == UART4)
+    Harmonist::instance().tmc_.on_tx_complete();
+}
+
+extern "C" void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart) {
+  if (huart->Instance == USART3)
+    Harmonist::instance().uart3_.on_error();
+  else if (huart->Instance == UART4)
+    Harmonist::instance().tmc_.on_error();
 }
 
 void Harmonist::process() {
@@ -30,28 +61,45 @@ void Harmonist::process() {
   for (auto *subsystem : subsystems_) {
     subsystem->process();
   }
+  for (auto *lru : lrus_) {
+    lru->process();
+  }
 }
 
 void Harmonist::init() {
   printf("Initializing harmonist\r\n");
-  printf("writer: %p\r\n", &command_state);
-  command_state = Command::NONE;
   uart_irq_init();
   uart3_.init(&hcom_uart[COM1]);
   dma_driver_.init();
+  adc_driver_.init(&hadc1, &htim6);
+  tmc_.init(&huart4);
+  plucker_.init();
   drivers_.emplace_back(&uart3_);
   drivers_.emplace_back(&dma_driver_);
+  drivers_.emplace_back(&adc_driver_);
+  drivers_.emplace_back(&plucker_);
+  cli_.add_commands(tuner_commands(tuner_));
+  cli_.add_commands(motor_commands(motor_));
+  cli_.add_commands(tmc_shell_.root_commands());
+  cli_.add_shell(&tmc_shell_);
   cli_.init();
+  tuner_.init();
   microphone_.init();
+  piezo_microphone_.init();
   motor_.init();
   subsystems_.emplace_back(&cli_);
-  subsystems_.emplace_back(&microphone_);
-  subsystems_.emplace_back(&motor_);
+  subsystems_.emplace_back(&tuner_);
+  lrus_.emplace_back(&microphone_);
+  lrus_.emplace_back(&piezo_microphone_);
+  lrus_.emplace_back(&motor_);
   perf_timer_init();
 }
 
-extern "C" int _write(int file, char *ptr, int len) {
-  HAL_UART_Transmit(&hcom_uart[COM1], (uint8_t *)ptr, len, HAL_MAX_DELAY);
+// printf output goes through the console UART's TX queue, so it never blocks
+// and stays in order with CLI output. Main loop only: never printf from an
+// interrupt.
+extern "C" int _write(int, char *ptr, int len) {
+  Harmonist::instance().uart3_.write(ptr, static_cast<size_t>(len));
   return len;
 }
 

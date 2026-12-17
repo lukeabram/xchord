@@ -64,6 +64,8 @@ void Error_Handler(void);
 #define Dir_GPIO_Port GPIOF
 #define Step_Pin GPIO_PIN_9
 #define Step_GPIO_Port GPIOF
+#define Pluck_Pin GPIO_PIN_3
+#define Pluck_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
 

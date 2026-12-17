@@ -1,3 +1,3 @@
 add_subdirectory(musician)
-add_subdirectory(char_stack)
-add_subdirectory(ring_buffer)
+add_subdirectory(spsc_ring)
+add_subdirectory(line_editor)

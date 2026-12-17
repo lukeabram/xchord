@@ -1,4 +1,3 @@
-#include <cmath>
 #include <cstdio>
 #include <dma.h>
 #include <string.h>
@@ -16,8 +15,10 @@ DMA_Stream_TypeDef *rx_dma_stream() {
 
 void DMADriver::init() {
   memset(dma_buffer, 0, sizeof(dma_buffer));
-  if (HAL_I2S_Receive_DMA(&hi2s1, (uint16_t *)dma_buffer,
-                          kDmaBufferLength * 2) != HAL_OK) {
+  // The RX DMA stream is word-wide (see HAL_I2S_MspInit) for 24-bit I2S
+  // data, so Size counts 32-bit transfers, not 16-bit ones.
+  if (HAL_I2S_Receive_DMA(&hi2s1, (uint16_t *)dma_buffer, kDmaBufferLength) !=
+      HAL_OK) {
     printf("I2S DMA start failed: state=%lu error=0x%08lX\r\n",
            static_cast<unsigned long>(hi2s1.State),
            static_cast<unsigned long>(hi2s1.ErrorCode));
@@ -35,17 +36,10 @@ void DMADriver::init() {
 
 void DMADriver::process() {}
 
-etl::span<uint32_t> get_buf() { return {dma_buffer, 1024}; }
-
 void HAL_I2S_RxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
   if (hi2s->Instance == SPI1) {
     block = dma_buffer;
     block_ready = true;
-    //    auto *dma = rx_dma_stream();
-    //    printf("HALF NDTR=%lu BUF=%08lX %08lX %08lX\r\n", (unsigned
-    //    long)dma->NDTR,
-    //           (unsigned long)dma_buffer[0], (unsigned long)dma_buffer[1],
-    //           (unsigned long)dma_buffer[2]);
   }
 }
 

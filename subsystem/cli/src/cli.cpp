@@ -1,149 +1,92 @@
 #include <cli.h>
-#include <command.h>
-#include <microphone.h>
-
-#include <cctype>
-#include <cerrno>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <limits>
 
 namespace {
-int32_t parse_integer(const char *text, bool &valid) {
-  while (isspace(static_cast<unsigned char>(*text)))
-    ++text;
-
-  errno = 0;
-  char *end = nullptr;
-  const long value = strtol(text, &end, 10);
-  while (isspace(static_cast<unsigned char>(*end)))
-    ++end;
-
-  valid = *text != '\0' && end != text && *end == '\0' && errno != ERANGE &&
-          value >= std::numeric_limits<int32_t>::min() &&
-          value <= std::numeric_limits<int32_t>::max();
-  return valid ? static_cast<int32_t>(value) : 0;
-}
-
-float parse_float(const char *text, bool &valid) {
-  while (isspace(static_cast<unsigned char>(*text)))
-    ++text;
-
-  errno = 0;
-  char *end = nullptr;
-  const float value = strtof(text, &end);
-  while (isspace(static_cast<unsigned char>(*end)))
-    ++end;
-
-  valid = *text != '\0' && end != text && *end == '\0' && errno != ERANGE &&
-          std::isfinite(value);
-  return valid ? value : 0.0f;
-}
+CLI &self(void *context) { return *static_cast<CLI *>(context); }
 } // namespace
 
+void CLI::add_commands(const CliCommandGroup &group) {
+  if (groups_.empty()) {
+    static const CliCommand kBuiltins[] = {
+        {"help", "", "list commands", 0, 0, &CLI::cmd_help},
+        {"stats", "", "show console UART error and drop counters", 0, 0,
+         &CLI::cmd_stats},
+    };
+    groups_.push_back({kBuiltins, this});
+  }
+  if (!groups_.full())
+    groups_.push_back(group);
+}
+
 void CLI::process() {
-  char line[256];
-  if (uart_ != nullptr && uart_->read_line(line, sizeof(line)))
-    execute(line);
-}
+  if (shell_ != nullptr)
+    shell_->process(out_);
 
-void CLI::execute(const char *line) {
-  while (isspace(static_cast<unsigned char>(*line)))
-    ++line;
-  if (strcmp(line, "freq") == 0) {
-    report_frequency();
-    return;
-  } else if (strcmp(line, "center") == 0) {
-    handle_center();
-    return;
-  } else if (strncmp(line, "goto", 4) == 0 &&
-             isspace(static_cast<unsigned char>(line[4]))) {
-    if (handle_goto(line + 4))
+  // While a shell command is still running, leave input queued in the UART
+  // so its output is not interleaved with echo.
+  while (shell_ == nullptr || !shell_->busy()) {
+    if (prompt_due_) {
+      prompt_due_ = false;
+      if (shell_ != nullptr)
+        shell_->print_prompt(out_);
+    }
+    uint8_t byte = 0;
+    if (uart_->read(&byte, 1) == 0)
       return;
-  } else if (strncmp(line, "step", 4) == 0 &&
-             isspace(static_cast<unsigned char>(line[4]))) {
-    if (handle_step(line + 4))
-      return;
-  } else if (strncmp(line, "setFreq", 7) == 0 &&
-             isspace(static_cast<unsigned char>(line[7]))) {
-    if (handle_set_freq(line + 7))
-      return;
-  } else if (strncmp(line, "tune", 4) == 0 &&
-             isspace(static_cast<unsigned char>(line[4]))) {
-    if (handle_tune(line + 4))
-      return;
-  }
-
-  report_invalid(line);
-}
-
-void CLI::report_frequency() {
-  if (latest_fft_result_ready) {
-    char message[80];
-    const int written = snprintf(message, sizeof(message),
-                                 "FFT peak: %f Hz (bin %lu, %lu cycles)\r\n",
-                                 static_cast<double>(latest_fft_frequency_hz),
-                                 static_cast<unsigned long>(latest_fft_bin),
-                                 static_cast<unsigned long>(latest_fft_cycles));
-    printf("Size of freq stack: %u\r\n", freqs.size());
-    printf("Freqs: %s\r\n", freqs.toString().c_str());
-    if (written > 0)
-      uart_->write(message, static_cast<size_t>(written));
-  } else {
-    uart_->write("FFT result not ready\r\n", 22);
+    const auto echo = [this](const char *data, size_t length) {
+      out_.write(data, length);
+    };
+    switch (editor_.feed(byte, echo)) {
+    case LineEditor<kLineCapacity>::Event::LINE:
+      run_line(editor_.line());
+      prompt_due_ = true;
+      break;
+    case LineEditor<kLineCapacity>::Event::CANCEL:
+      if (shell_ != nullptr)
+        shell_->leave(out_);
+      prompt_due_ = true;
+      break;
+    case LineEditor<kLineCapacity>::Event::TOO_LONG:
+      out_.print("line too long (max %u characters)\r\n",
+                 static_cast<unsigned>(editor_.max_length()));
+      prompt_due_ = true;
+      break;
+    case LineEditor<kLineCapacity>::Event::NONE:
+      break;
+    }
   }
 }
 
-void CLI::handle_center() { command_state = Command::CENTER; }
-
-bool CLI::handle_goto(const char *arguments) {
-  bool valid = false;
-  const int32_t target = parse_integer(arguments, valid);
-  if (!valid)
-    return false;
-
-  target_position = target;
-  command_state = Command::GOTO;
-  return true;
+void CLI::run_line(char *line) {
+  const char *words[kMaxCliWords];
+  const size_t count = cli_split(line, words);
+  if (count == 0)
+    return;
+  if (count > kMaxCliWords) {
+    out_.print("too many words (max %u)\r\n",
+               static_cast<unsigned>(kMaxCliWords));
+    return;
+  }
+  const CliArgs args{count, words};
+  if (shell_ != nullptr && shell_->active()) {
+    shell_->run(args, out_);
+    return;
+  }
+  if (!cli_dispatch({groups_.data(), groups_.size()}, args, out_, ""))
+    out_.print("unknown command \"%s\". Type help for a list.\r\n", words[0]);
 }
 
-bool CLI::handle_step(const char *arguments) {
-  bool valid = false;
-  const int32_t count = parse_integer(arguments, valid);
-  if (!valid)
-    return false;
-
-  steps = count;
-  command_state = Command::STEP;
-  return true;
+CliStatus CLI::cmd_help(void *context, const CliArgs &, Console &out) {
+  CLI &cli = self(context);
+  out.write("Commands (Ctrl-C clears the line):\r\n");
+  cli_print_help({cli.groups_.data(), cli.groups_.size()}, out, "");
+  return CliStatus::OK;
 }
 
-bool CLI::handle_set_freq(const char *arguments) {
-  bool valid = false;
-  const float frequency = parse_float(arguments, valid);
-  if (!valid || frequency <= 0.0f)
-    return false;
-
-  set_frequency(frequency);
-  return true;
-}
-
-bool CLI::handle_tune(const char *arguments) {
-  bool valid = false;
-  const float frequency = parse_float(arguments, valid);
-  if (!valid || frequency <= 0.0f)
-    return false;
-
-  tune(frequency);
-  return true;
-}
-
-void CLI::report_invalid(const char *line) {
-  char message[288];
-  const int written = snprintf(message, sizeof(message),
-                               "unknown or invalid command: \"%s\"\r\n", line);
-  if (written > 0)
-    uart_->write(message, static_cast<size_t>(written));
+CliStatus CLI::cmd_stats(void *context, const CliArgs &, Console &out) {
+  const UARTDriver::Stats stats = self(context).uart_->stats();
+  out.print("console UART: %lu rx dropped, %lu rx errors, %lu tx dropped\r\n",
+            static_cast<unsigned long>(stats.rx_dropped),
+            static_cast<unsigned long>(stats.rx_errors),
+            static_cast<unsigned long>(stats.tx_dropped));
+  return CliStatus::OK;
 }

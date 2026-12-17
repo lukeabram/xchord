@@ -1,80 +1,78 @@
-#include <cstring>
 #include <uart_driver.h>
-
-static uint8_t rx_byte;
-
-void UARTDriver::rx() {
-  uint8_t byte = rx_byte;
-  const uint8_t *echo = &byte;
-  uint16_t echo_length = 1;
-
-  // Terminals commonly send CRLF for Enter. Echo one newline and ignore the
-  // LF half so the terminal does not advance twice.
-  if (byte == '\n' && previous_was_cr_) {
-    previous_was_cr_ = false;
-    echo_length = 0;
-  } else if (byte == '\r' || byte == '\n') {
-    static const uint8_t newline[] = {'\r', '\n'};
-    echo = newline;
-    echo_length = sizeof(newline);
-    previous_was_cr_ = byte == '\r';
-  } else {
-    previous_was_cr_ = false;
-  }
-
-  if (!line_ready_) {
-    if (byte == '\r' || byte == '\n') {
-      if (buf_.size() < sizeof(completed_line_)) {
-        const auto value = buf_.value();
-        memcpy(completed_line_, value.data(), value.size());
-        completed_line_[value.size()] = '\0';
-        line_ready_ = true;
-      }
-      buf_.reset();
-    } else if (byte == 0x08 || byte == 0x7f) {
-      if (buf_.pop()) {
-        static const uint8_t erase[] = {'\b', ' ', '\b'};
-        echo = erase;
-        echo_length = sizeof(erase);
-      } else {
-        echo_length = 0;
-      }
-    } else if (buf_.size() < sizeof(completed_line_) - 1) {
-      buf_.push(byte);
-    }
-  }
-  if (echo_length > 0) {
-    HAL_UART_Transmit(huart_, const_cast<uint8_t *>(echo), echo_length,
-                      HAL_MAX_DELAY);
-  }
-  HAL_UART_Receive_IT(huart_, &rx_byte, 1);
-}
-
-void UARTDriver::process() {
-  // UART transport has no foreground work; received lines are consumed by CLI.
-}
-
-bool UARTDriver::read_line(char *destination, size_t capacity) {
-  if (!line_ready_ || capacity == 0)
-    return false;
-  const size_t length = strlen(completed_line_);
-  const size_t copied = length < capacity - 1 ? length : capacity - 1;
-  memcpy(destination, completed_line_, copied);
-  destination[copied] = '\0';
-  line_ready_ = false;
-  return true;
-}
-
-void UARTDriver::write(const char *data, size_t length) {
-  HAL_UART_Transmit(huart_,
-                    reinterpret_cast<uint8_t *>(const_cast<char *>(data)),
-                    length, HAL_MAX_DELAY);
-}
 
 void UARTDriver::init(UART_HandleTypeDef *huart) {
   huart_ = huart;
-  buf_.reset();
-  line_ready_ = false;
-  previous_was_cr_ = false;
-  HAL_UART_Receive_IT(huart_, &rx_byte, 1);
+  arm_rx();
+  // Send anything printed before the UART was ready.
+  start_tx();
+}
+
+void UARTDriver::arm_rx() {
+  rx_armed_ = HAL_UART_Receive_IT(huart_, &rx_byte_, 1) == HAL_OK;
+}
+
+// Sends the next contiguous run of queued bytes. Called from the main loop
+// only while no transfer is in flight, and from the TX complete interrupt, so
+// the two never run it at the same time.
+void UARTDriver::start_tx() {
+  if (huart_ == nullptr || tx_in_flight_ != 0)
+    return;
+  const uint8_t *data = nullptr;
+  const size_t length = tx_.peek(data);
+  if (length == 0)
+    return;
+  tx_in_flight_ = static_cast<uint16_t>(length);
+  if (HAL_UART_Transmit_IT(huart_, data, static_cast<uint16_t>(length)) !=
+      HAL_OK)
+    tx_in_flight_ = 0; // process() retries
+}
+
+void UARTDriver::process() {
+  if (huart_ == nullptr)
+    return;
+  if (!rx_armed_ && huart_->RxState == HAL_UART_STATE_READY)
+    arm_rx();
+  start_tx();
+}
+
+size_t UARTDriver::read(uint8_t *destination, size_t capacity) {
+  size_t count = 0;
+  while (count < capacity && rx_.pop(destination[count]))
+    ++count;
+  return count;
+}
+
+size_t UARTDriver::write(const char *data, size_t length) {
+  const size_t queued =
+      tx_.push(reinterpret_cast<const uint8_t *>(data), length);
+  if (queued < length)
+    tx_dropped_.fetch_add(length - queued, std::memory_order_relaxed);
+  start_tx();
+  return queued;
+}
+
+UARTDriver::Stats UARTDriver::stats() const {
+  return {rx_dropped_.load(std::memory_order_relaxed),
+          rx_errors_.load(std::memory_order_relaxed),
+          tx_dropped_.load(std::memory_order_relaxed)};
+}
+
+void UARTDriver::on_rx_complete() {
+  if (!rx_.push(rx_byte_))
+    rx_dropped_.fetch_add(1, std::memory_order_relaxed);
+  arm_rx();
+}
+
+void UARTDriver::on_tx_complete() {
+  tx_.consume(tx_in_flight_);
+  tx_in_flight_ = 0;
+  start_tx();
+}
+
+void UARTDriver::on_error() {
+  rx_errors_.fetch_add(1, std::memory_order_relaxed);
+  // The HAL aborts an interrupt-mode reception on an overrun; parity, framing
+  // and noise errors leave it running. Re-arm only if it was aborted.
+  if (huart_->RxState == HAL_UART_STATE_READY)
+    arm_rx();
 }
